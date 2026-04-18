@@ -1,13 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
+export const supabase = createClient(supabaseUrl, supabaseKey)
 
-// Types
 export type ServiceType = 'outstation' | 'local' | 'airport' | 'oneway' | 'sharing' | 'event' | 'multicity' | 'luxury'
-export type BookingStatus = 'pending' | 'confirmed' | 'assigned' | 'active' | 'completed' | 'cancelled'
 
 export interface Route {
   id: string
@@ -22,7 +20,7 @@ export interface Route {
   is_featured: boolean
 }
 
-export interface Booking {
+export interface BookingInput {
   service_type: ServiceType
   from_city: string
   to_city?: string
@@ -41,66 +39,78 @@ export interface Booking {
   num_passengers?: number
   is_female_solo?: boolean
   notes?: string
+  booking_source?: string
 }
 
-// Fetch featured routes
-export async function getFeaturedRoutes() {
-  const { data, error } = await supabase
-    .from('routes')
-    .select('*')
-    .eq('is_active', true)
-    .eq('is_featured', true)
-    .order('base_price', { ascending: true })
-  
-  if (error) throw error
-  return data as Route[]
-}
-
-// Fetch routes by category
-export async function getRoutesByCategory(category: string) {
-  let query = supabase
-    .from('routes')
-    .select('*')
-    .eq('is_active', true)
-    .order('base_price', { ascending: true })
-    .limit(9)
-  
-  if (category !== 'all') {
-    query = query.eq('category', category)
-  } else {
-    query = query.eq('is_featured', true)
+export async function getFeaturedRoutes(): Promise<Route[]> {
+  try {
+    const { data, error } = await supabase
+      .from('routes')
+      .select('*')
+      .eq('is_active', true)
+      .eq('is_featured', true)
+      .order('base_price', { ascending: true })
+    if (error) throw error
+    return data || []
+  } catch {
+    return []
   }
-  
-  const { data, error } = await query
-  if (error) throw error
-  return data as Route[]
 }
 
-// Create booking
-export async function createBooking(booking: Booking) {
+export async function getRoutesByCategory(category: string): Promise<Route[]> {
+  try {
+    let query = supabase
+      .from('routes')
+      .select('*')
+      .eq('is_active', true)
+      .order('base_price', { ascending: true })
+      .limit(9)
+    if (category !== 'all') {
+      query = query.eq('category', category)
+    } else {
+      query = query.eq('is_featured', true)
+    }
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
+  } catch {
+    return []
+  }
+}
+
+export async function createBooking(booking: BookingInput): Promise<{ booking_id: string }> {
   const { data, error } = await supabase
     .from('bookings')
-    .insert([booking])
+    .insert([{ ...booking, booking_source: 'website' }])
     .select('booking_id')
     .single()
-  
   if (error) throw error
   return data
 }
 
-// Save lead (incomplete booking)
-export async function saveLead(lead: Partial<{
-  phone: string
-  email: string
-  from_city: string
-  to_city: string
-  service_type: string
-  last_step: string
-}>) {
-  await supabase.from('leads').insert([lead])
+export async function saveLead(lead: {
+  phone?: string
+  email?: string
+  from_city?: string
+  to_city?: string
+  service_type?: string
+  last_step?: string
+}): Promise<void> {
+  try {
+    await supabase.from('leads').insert([lead])
+  } catch {
+    // silent fail
+  }
 }
 
-// Save chat message
-export async function saveChatMessage(sessionId: string, role: 'user' | 'assistant', message: string) {
-  await supabase.from('chat_messages').insert([{ session_id: sessionId, role, message }])
+export async function saveChatMessage(
+  sessionId: string,
+  role: 'user' | 'assistant',
+  message: string
+): Promise<void> {
+  try {
+    await supabase.from('chat_messages').insert([{ session_id: sessionId, role, message }])
+  } catch {
+    // silent fail
+  }
 }
